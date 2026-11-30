@@ -218,7 +218,7 @@
                   raise |Expected-Store
               _ $ raise |Unknown-operation
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/Op) (:generics Input)
+          :schema $ quote $ Fn Input (-> schema/Op) (:generics Input) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |anonymous-state-operation)
               :code $ quote $ let
@@ -293,7 +293,7 @@
               {}
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :state) (:open :decode)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require
