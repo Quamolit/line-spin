@@ -19,7 +19,7 @@
         'wait-for-font! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn wait-for-font! (ready!)
             let
-                loader $ js-cast (new FontFaceObserver "|Josefin Sans") 'app.browser/FontLoaderHost
+                loader $ js-cast (calcit.js/new FontFaceObserver "|Josefin Sans") 'app.browser/FontLoaderHost
                 pending $ loader .load
               pending .then! $ fn (event) (ready!)
             , &unit
@@ -262,7 +262,7 @@
           :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
-            if dev? $ load-console-formatter!
+            if dev? $ calcit.js/load-console-formatter!
             wait-for-font! $ fn () $ render-app!
             add-watch! *store :change $ fn (store prev) (render-app!)
             render-control!
