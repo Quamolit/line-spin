@@ -61,16 +61,10 @@
                         PathOp :line-to $ :end line
                 comp-drag-point (>> states :from)
                   {} (:position from) (:unit 1) (:title |From) (:radius 4)
-                    :on-change $ fn (position d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :from
-                        decode-map-as position $ List Number
-                      , &unit
+                    :on-change $ on-fn $ fn (position d!) (d! :from position)
                 comp-drag-point (>> states :to)
                   {} (:position to) (:unit 1) (:title |To) (:radius 4)
-                    :on-change $ fn (position d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :to
-                        decode-map-as position $ List Number
-                      , &unit
+                    :on-change $ on-fn $ fn (position d!) (d! :to position)
                 comp-slider (>> states :steps)
                   {}
                     :value $ :steps state
@@ -78,56 +72,44 @@
                     :position $ [] 40 bottom
                     :unit 1
                     :round? true
-                    :on-change $ fn (value d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :steps (decode-map-as value Number)
-                      , &unit
+                    :on-change $ on-fn $ fn (value d!) (d! :steps value)
                 comp-slider (>> states :r1)
                   {}
                     :value $ :r1 state
                     :title |r1
                     :position $ [] 190 bottom
                     :unit 0.5
-                    :on-change $ fn (value d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :r1 (decode-map-as value Number)
-                      , &unit
+                    :on-change $ on-fn $ fn (value d!) (d! :r1 value)
                 comp-slider (>> states :r2)
                   {}
                     :value $ :r2 state
                     :title |r2
                     :unit 0.5
                     :position $ [] 340 bottom
-                    :on-change $ fn (value d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :r2 (decode-map-as value Number)
-                      , &unit
+                    :on-change $ on-fn $ fn (value d!) (d! :r2 value)
                 comp-slider (>> states :v1)
                   {}
                     :value $ :v1 state
                     :title |v1
                     :unit 0.001
                     :position $ [] 490 bottom
-                    :on-change $ fn (value d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :v1 (decode-map-as value Number)
-                      , &unit
+                    :on-change $ on-fn $ fn (value d!) (d! :v1 value)
                 comp-slider (>> states :v2)
                   {}
                     :value $ :v2 state
                     :title |v2
                     :unit 0.001
                     :position $ [] 640 bottom
-                    :on-change $ fn (value d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :v2 (decode-map-as value Number)
-                      , &unit
+                    :on-change $ on-fn $ fn (value d!) (d! :v2 value)
                 comp-slider (>> states :theta2)
                   {}
                     :value $ :theta2 state
                     :title |theta2
                     :unit 0.05
                     :position $ [] 790 bottom
-                    :on-change $ fn (value d!)
-                      d! $ app.schema/Op :spin-state $ assoc state :theta2 (decode-map-as value Number)
-                      , &unit
+                    :on-change $ on-fn $ fn (value d!) (d! :theta2 value)
           :examples $ []
-          :schema $ quote $ Fn app.schema/Store (-> phlox.schema/PhloxElement)
+          :schema $ quote $ Fn app.schema/Store (-> phlox.schema/PhloxElement) (:features :io :js-ffi :state)
         'compute-trails $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn compute-trails (state)
             let
@@ -167,7 +149,7 @@
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.container
           :require
-            phlox.core :refer $ defcomp >> hslx container path-graphics-with
+            phlox.core :refer $ defcomp >> hslx container path-graphics-with on-fn
             phlox.schema :refer $ PathOp
             phlox.comp.drag-point :refer $ comp-drag-point
             phlox.comp.slider :refer $ comp-slider
@@ -196,63 +178,113 @@
           :schema $ quote $ Ref schema/Store
         'decode-op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-op (raw-op)
-            match raw-op
-              (:states raw-cursor data)
-                let
-                    cursor $ decode-map-as raw-cursor $ List Tag
-                    payload $ decode-map-as data schema/StateEventPayload
-                  match payload
-                    (SpinState state)
-                      if (empty? cursor) (schema/Op :spin-state state) (raise |Expected-ControlState)
-                    (Map fields)
-                      if (empty? cursor) (raise |Expected-SpinState) (schema/Op :control-state cursor fields)
-              (:spin-state state)
-                schema/Op :spin-state $ decode-map-as state app.schema/SpinState
-              (:add-x) (schema/Op :add-x)
-              (:tab tab)
-                schema/Op :tab $ decode-map-as tab 'Tag
-              (:hydrate-storage restored)
-                schema/Op :hydrate-storage $ if (struct? restored)
-                  struct-match restored (schema/Store checked checked)
-                    _ _ $ raise |Expected-Store
-                  raise |Expected-Store
-              _ $ raise |Unknown-operation
+            let
+                read-number $ fn (opt)
+                  hint-fn $ Fn (Option phlox-schema/PhloxPropValue) (-> Number)
+                  match opt
+                    (:some v)
+                      match (phlox-util/val->number v)
+                        (:some n) n
+                        (:none) (raise |Expected-SpinNumber)
+                    (:none) (raise |Expected-SpinNumber)
+                read-numbers $ fn (opt)
+                  hint-fn $ Fn (Option phlox-schema/PhloxPropValue)
+                    -> $ List Number
+                  match opt
+                    (:some v)
+                      match (phlox-util/val->numbers v)
+                        (:some xs) xs
+                        (:none) (raise |Expected-SpinPoint)
+                    (:none) (raise |Expected-SpinPoint)
+              match raw-op
+                (:states raw-cursor data-opt)
+                  let
+                      cursor $ map raw-cursor $ fn (k)
+                        match k
+                          (Tag t) t
+                          _ $ raise |Expected-ControlCursor
+                      data $ match data-opt
+                        (:some v) v
+                        (:none) (raise |Expected-ControlState)
+                      fields $ match data
+                        (Map m)
+                          filter-map-kv m $ fn (k v)
+                            hint-fn $ Fn phlox-schema/PhloxChildKey phlox-schema/PhloxPropValue $ -> (MapEntryDecision Tag schema/ControlField)
+                            let
+                                tk $ match k
+                                  (Tag t) t
+                                  _ $ raise |Expected-ControlFieldKey
+                              match v
+                                (Number n)
+                                  MapEntryDecision :keep tk $ assert-type n schema/ControlField
+                                (Bool b)
+                                  MapEntryDecision :keep tk $ assert-type b schema/ControlField
+                                (List xs)
+                                  MapEntryDecision :keep tk $ assert-type
+                                    map xs $ fn (item)
+                                      match item
+                                        (Number n) n
+                                        _ $ raise |Expected-ControlFieldNumber
+                                    , schema/ControlField
+                                _ $ raise |Expected-ControlField
+                        _ $ raise |Expected-ControlState
+                    if (empty? cursor) (raise |Expected-ControlState) (schema/Op :control-state cursor fields)
+                (:op op-tag data-opt)
+                  match op-tag
+                    :from $ schema/Op :set-from $ read-numbers data-opt
+                    :to $ schema/Op :set-to $ read-numbers data-opt
+                    :steps $ schema/Op :set-steps $ read-number data-opt
+                    :r1 $ schema/Op :set-r1 $ read-number data-opt
+                    :r2 $ schema/Op :set-r2 $ read-number data-opt
+                    :v1 $ schema/Op :set-v1 $ read-number data-opt
+                    :v2 $ schema/Op :set-v2 $ read-number data-opt
+                    :theta2 $ schema/Op :set-theta2 $ read-number data-opt
+                    :add-x $ schema/Op :add-x
+                    :tab $ match data-opt
+                      (:some v)
+                        match (phlox-util/val->tag v)
+                          (:some t) (schema/Op :tab t)
+                          (:none) (raise |Expected-Tab)
+                      (:none) (raise |Expected-Tab)
+                    _ $ raise |Unknown-operation
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/Op) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn phlox-schema/PhloxOp (-> schema/Op)
           :tests $ []
             %{} 'TestEntry (:name |anonymous-state-operation)
               :code $ quote $ let
                   original schema/store
                   data $ {} $ :data 110
-                  control-op $ decode-op $ :: :states ([] :r1) data
+                  control-op $ decode-op $ phlox-schema/PhloxOp :states ([] :r1) (Some data)
                   updated $ app.updater/updater original control-op
-                  state $ assoc schema/spin-state :steps 225
-                  root-op $ decode-op $ :: :states ([]) state
-                  spun $ app.updater/updater updated root-op
+                  steps-op $ decode-op $ phlox-schema/PhloxOp :op :steps (Some 225)
+                  spun $ app.updater/updater updated steps-op
                 assert=
                   schema/Op :control-state ([] :r1) data
                   , control-op
-                assert= (schema/Op :spin-state state) root-op
+                assert= (schema/Op :set-steps 225) steps-op
                 assert= (:spin original) (:spin updated)
                 assert= (:states updated) (:states spun)
-                assert= state $ :spin spun
-                match
-                  decode-op $ :: :hydrate-storage original
-                  (:hydrate-storage restored)
-                    assert |Preserve-original-Store $ identical? original restored
-                  _ $ raise |Expected-hydrate-operation
+                assert= (assoc schema/spin-state :steps 225) (:spin spun)
             %{} 'TestEntry (:name |drag-point-control-state)
               :code $ quote $ let
                   payload $ {} (:dragging? true)
                     :x0 $ [] 2 3
                     :p0 $ [] 8 9
+                  point-op $ decode-op $ phlox-schema/PhloxOp :op :from
+                    Some $ [] 140 240
+                  updated $ app.updater/updater schema/store point-op
                 match
-                  decode-op $ :: :states ([] :from) payload
+                  decode-op $ phlox-schema/PhloxOp :states ([] :from) (Some payload)
                   (:control-state cursor data)
                     do
                       assert= ([] :from) cursor
                       assert= payload data
                   _ $ raise |Expected-control-state
+                assert=
+                  schema/Op :set-from $ [] 140 240
+                  , point-op
+                assert= ([] 140 240)
+                  :from $ :spin updated
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             when dev? $ println |dispatch! op
@@ -278,8 +310,12 @@
                 add-watch! *store :change $ fn (store prev) (render-app!)
                 render-app!
                 replace-control-loop! 8 on-control-event
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                let
+                    hud-ok! $ js-cast hud! $ Fn String String (-> Unit)
+                  hud-ok! |ok~ |Ok
+              let
+                  hud-err! $ js-cast hud! $ Fn String (JsNullish JsObject) (-> Unit)
+                hud-err! |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -287,17 +323,17 @@
           :code $ quote $ defn render-app! ()
             render! (comp-container @*store)
               fn (op)
-                if (enum? op)
-                  dispatch! $ decode-op op
-                  raise |Expected-Spin-Event
+                dispatch! $ decode-op op
               {}
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :state) (:open :decode)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require
             phlox.core :refer $ render! clear-phlox-caches! on-control-event
+            phlox.schema :as phlox-schema
+            phlox.util :as phlox-util
             app.comp.container :refer $ comp-container
             app.schema :as schema
             phlox.config :refer $ dev?
@@ -320,6 +356,14 @@
           :code $ quote $ defenum Op
             :control-state (List Tag) (Map Tag ControlField)
             :spin-state app.schema/SpinState
+            :set-from $ List Number
+            :set-to $ List Number
+            :set-steps Number
+            :set-r1 Number
+            :set-r2 Number
+            :set-v1 Number
+            :set-v2 Number
+            :set-theta2 Number
             :add-x
             :tab Tag
             :hydrate-storage app.schema/Store
@@ -337,10 +381,6 @@
             :v2 Number
           :examples $ []
           :schema $ quote StructDef
-        'StateEventPayload $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defunion StateEventPayload SpinState (Map Tag ControlField)
-          :examples $ []
-          :schema $ quote UnionDef
         'Store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Store (:tab Tag) (:x Number)
             :states $ Map Tag ControlNode
@@ -366,8 +406,25 @@
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
     'app.updater $ %{} 'FileEntry
-      :defs $ {} $ 'updater
-        %{} 'CodeEntry (:doc |)
+      :defs $ {}
+        'assoc-control-node $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn assoc-control-node (tree path data)
+            if (empty? path) tree $ let
+                k $ .unwrap $ first path
+                rest-path $ rest path
+              if (empty? rest-path) (assoc tree k data)
+                let
+                    branch $ match (get tree k)
+                      (:some node)
+                        match node
+                          (Map m) m
+                          _ $ {}
+                      (:none) ({})
+                  assoc tree k $ assoc-control-node branch rest-path data
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag app.schema/ControlNode) (List Tag) app.schema/ControlNode
+            -> $ Map Tag app.schema/ControlNode
+        'updater $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn updater (store op)
             match op
               (:add-x)
@@ -376,10 +433,24 @@
                   , 0 $ inc (:x store)
               (:tab tab) (assoc store :tab tab)
               (:control-state cursor new-state)
-                assoc store :states $ decode-map-as
-                  assoc-in (:states store) (conj cursor :data) new-state
-                  Map Tag app.schema/ControlNode
+                assoc store :states $ assoc-control-node (:states store) (conj cursor :data) new-state
               (:spin-state state) (assoc store :spin state)
+              (:set-from pos)
+                assoc store :spin $ assoc (:spin store) :from pos
+              (:set-to pos)
+                assoc store :spin $ assoc (:spin store) :to pos
+              (:set-steps v)
+                assoc store :spin $ assoc (:spin store) :steps v
+              (:set-r1 v)
+                assoc store :spin $ assoc (:spin store) :r1 v
+              (:set-r2 v)
+                assoc store :spin $ assoc (:spin store) :r2 v
+              (:set-v1 v)
+                assoc store :spin $ assoc (:spin store) :v1 v
+              (:set-v2 v)
+                assoc store :spin $ assoc (:spin store) :v2 v
+              (:set-theta2 v)
+                assoc store :spin $ assoc (:spin store) :theta2 v
               (:hydrate-storage restored) restored
           :examples $ []
           :schema $ quote $ Fn Store Op (-> Store)

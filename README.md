@@ -3,9 +3,9 @@ Line Spin
 
 ### 使用者影响
 
-本地开发使用正式 Calcit CLI 和 `@calcit/procs` **0.61.0**。升级后请重装依赖、编译并刷新。轨迹公式、默认参数、滑块、端点和页面 `hud!` 提示保持原行为。
+本地开发使用 Calcit CLI 和 `@calcit/procs` **0.62.0-alpha.5**。升级后请重装依赖、编译并刷新。轨迹公式、默认参数、滑块、端点和页面 `hud!` 提示保持原行为。
 
-依赖配对 Phlox 0.13.5、Touch Control 0.0.51、JS FFI 0.2.31 和 Pointed Prompt 0.0.38。八个应用控件传递具名 `SpinState`，Phlox 的匿名游标事件在渲染入口解码。轨迹继续使用 `Trail`，状态使用 `Store`。原 CSS 来源保持。
+依赖配对 Phlox 0.13.9、Touch Control 0.0.57、JS FFI 0.2.44 和 Pointed Prompt 0.0.44。八个应用控件通过 `phlox.core/on-fn` 派发 `PhloxOp` 事件并在 `app.main/decode-op` 解码为具名 `app.schema/Op`。轨迹继续使用 `Trail`，状态使用 `Store`。原 CSS 来源保持。
 
 ### 开发与验收
 
