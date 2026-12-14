@@ -289,14 +289,14 @@
           :code $ quote $ defn dispatch! (op)
             when dev? $ println |dispatch! op
             reset! *store $ updater @*store op
+            render-app!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             if dev? $ calcit.js/load-console-formatter!
             wait-for-font! $ fn () $ render-app!
-            add-watch! *store :change $ fn (store prev) (render-app!)
             render-control!
             start-control-loop! 8 on-control-event
             println "|App Started"
@@ -306,10 +306,7 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if (js-nullish? build-errors)
-              do (clear-phlox-caches!) (remove-watch! *store :change)
-                add-watch! *store :change $ fn (store prev) (render-app!)
-                render-app!
-                replace-control-loop! 8 on-control-event
+              do (clear-phlox-caches!) (render-app!) (replace-control-loop! 8 on-control-event)
                 let
                     hud-ok! $ js-cast hud! $ Fn String String (-> Unit)
                   hud-ok! |ok~ |Ok
